@@ -1,0 +1,64 @@
+{
+  "port": 328,
+  "admin_port": 411,
+  "share_dir": "share",
+  "site_title": "文件站",
+  "owner_name": "",
+  "list_public": true,
+  "open_access": false,
+  "token": "",
+  "max_list_depth": 4,
+  "list_limit": 200,
+  "preview_inline": true,
+  "extra_paths": [],
+  "natter": {
+    "enabled": true,
+    "script": "natter.py",
+    "bind_port": 8792,
+    "keep_alive": 15,
+    "upnp": false,
+    "extra_args": []
+  },
+  "upload_max_gb": 2,
+  "upload_daily_gb": 5,
+  "upload_concurrency": 2,
+  "public_host": "",
+  "public_port": 0,
+  "dual_stack": true,
+  "hls_max_sessions": 3,
+  "hls_bitrate": "6M",
+  "seek_step": 5,
+  "background": { "main": "", "share": "", "party": "" },
+  "theme": {
+    "bg": "#0A0C10",
+    "surface": "#12151D",
+    "elev": "#1A1F2B",
+    "accent": "#A9D3FF",
+    "text": "#F7FAFF",
+    "muted": "#8E9AAD"
+  },
+  "theme_presets": [
+    {
+      "name": "初始",
+      "theme": {
+        "bg": "#0A0C10",
+        "surface": "#12151D",
+        "elev": "#1A1F2B",
+        "accent": "#A9D3FF",
+        "text": "#F7FAFF",
+        "muted": "#8E9AAD"
+      }
+    },
+    {
+      "name": "少女粉",
+      "theme": {
+        "bg": "#FBF4EF",
+        "surface": "#FFFFFF",
+        "elev": "#F6EAE3",
+        "accent": "#C2557A",
+        "text": "#3D3238",
+        "muted": "#7C6B70"
+      }
+    }
+  ]
+}

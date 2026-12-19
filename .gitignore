@@ -1,0 +1,45 @@
+# ---- 运行数据 / 私人内容 ----
+config.json
+data/
+precache/
+share/*
+!share/把要分享的文件放进这个文件夹.txt
+_tmp/
+*.local.*
+
+# ---- 构建产物 / 运行时（从 Release 下载或用脚本构建） ----
+dist/
+开发/build/
+开发/dist/
+开发/web/dist/
+开发/web/node_modules/
+开发/desktop/node_modules/
+开发/desktop/bin/
+__pycache__/
+*.pyc
+*.exe
+*.Appx
+*.zip
+*.7z
+locales/
+resources/
+chrome_*.pak
+*.dll
+*.bin
+*.pak
+*.dat
+*.html
+LICENSES.chromium.html
+version
+# 大文件依赖（bin/ 下除说明外不提交）
+bin/ffmpeg.exe
+bin/ffprobe.exe
+bin/hls.min.js
+bin/*.xdb
+bin/ip2region/
+bin/zerolstun/
+bin/natter/
+
+.SHA256SUMS
+desktop.ini
+Thumbs.db

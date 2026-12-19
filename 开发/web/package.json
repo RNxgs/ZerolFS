@@ -1,0 +1,20 @@
+{
+  "name": "zerolfs-web",
+  "private": true,
+  "version": "3.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "typescript": "^5.9.0",
+    "vite": "^8.4.4",
+    "vue-tsc": "^3.1.0"
+  }
+}

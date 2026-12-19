@@ -1,0 +1,159 @@
+ZerolFS（本机文件分享站）—— 第三方组件与许可清单
+最后更新：2026-12-19（本文件已随许可证全文一起收进 licenses\ 目录；v2.3 起公网映射内核改为自研 ZerolSTUN，不再分发 Natter；v3.0 后端 HTTP 层改为 FastAPI + Uvicorn，页面改为 Vue 3 + Vite + TypeScript 构建，桌面壳升级 Electron 45.8.2）
+
+本程序自身（zerolfs 的源代码）
+---------------------------------------------------------------
+    版权：Copyright (C) 2026 初柊
+    许可证：GNU General Public License v3 或更高版本（GPL-3.0-or-later）
+    全文：同目录的 zerolfs.LICENSE（与 GPL-3.0.txt 内容相同）
+    源码：随程序附带，在 开发\ 目录（后端入口 zerolfs_server.py、zfs\ 与业务核心 zerolfs.py；前端源码 web\；
+          桌面壳 desktop\；转码工具在 开发\transcode\）
+    范围：本许可证只覆盖 zerolfs 自身的源代码及其前端源码（开发\web\）。
+          bin\ 目录下的第三方组件仍适用各自许可证，见下面的清单——
+          不能把整个文件夹（含 ffmpeg.exe 等第三方组件）笼统说成「GPL 由我授权」。
+
+本程序在运行时会调用、捆绑或分发下列第三方组件。它们的版权归各自作者所有，
+本程序不改变这些组件的许可证，也不对其主张任何权利。各许可证全文都在本文件所在的 licenses\ 目录里。
+
+
+0. Electron 45.8.2（桌面壳运行时，内含 Chromium、Node.js 等）
+---------------------------------------------------------------
+    文件：ZerolFS.exe（由 Electron 可执行文件改名）、根目录运行时 *.dll / *.pak / *.bin / icudtl.dat、
+          locales\ 与 resources.pak 等（含 dxcompiler.dll、electron_wer.dll）
+    作者：OpenJS Foundation 及 Electron / Chromium 各贡献者
+    许可证：Electron 本体为 MIT；Chromium 与其它内置组件许可见根目录 LICENSES.chromium.html
+    全文：licenses\Electron-LICENSE.txt
+    项目：https://github.com/electron/electron
+    说明：只用于把本机控制台和房主一起看画成桌面窗口；观众端不经过它。
+
+
+1. ZerolSTUN 1.0.2（自研公网映射内核）—— 打洞，让没有公网 IPv4 的宽带也能被外面访问
+---------------------------------------------------------------
+    文件：bin\zerolstun\zerolstun.exe
+    作者：初柊（ZerolFS 自有项目）
+    许可证：GNU General Public License v3 或更高版本（GPL-3.0-or-later）
+    全文：licenses\GPL-3.0.txt
+    说明：自 2.3.0 起替代原 Natter 内核，旧 bin\natter 已删除；
+          对应源码见 ZerolSTUN 项目：https://github.com/RNxgs/ZerolSTUN
+          分发本程序时需随附本程序对应源码与 GPL-3.0 全文。
+
+2. FFmpeg 9.1-full_build（gyan.dev 构建）—— 转码播放与媒体信息探测
+---------------------------------------------------------------
+    文件：bin\ffmpeg.exe、bin\ffprobe.exe
+    作者：FFmpeg developers
+    许可证：GNU GPL v3
+            （该构建启用了 --enable-gpl --enable-version3，
+              并链接了 libx264 / libx265 / libvpx 等 GPL 兼容组件）
+    项目主页：https://ffmpeg.org
+    构建来源：https://www.gyan.dev/ffmpeg/builds/ （页面提供对应的源码包）
+    全文：licenses\GPL-3.0.txt
+    说明：分发本程序（含这两个 exe）时，需要一并提供该构建对应的源码，
+          或提供有效的书面获取承诺。源码可从上面 gyan.dev 的页面下载。
+
+3. hls.js 1.5.20 —— 访客浏览器里的 HLS 播放器
+---------------------------------------------------------------
+    文件：bin\hls.min.js
+    作者：hls.js contributors（由 video-dev 组织维护）
+    许可证：Apache License 2.0
+    源码：https://github.com/video-dev/hls.js
+    全文：licenses\Apache-2.0.txt
+    说明：使用官方压缩版，未修改逻辑；仅在其文件头部补回了原始版权与许可声明。
+
+4. ip2region（Python 实现 + IPv4 离线库）—— 显示访客来自哪个地区
+---------------------------------------------------------------
+    文件：bin\ip2region\（Python 模块）、bin\ip2region_v4.xdb（离线数据）
+    作者：The Ip2Region Authors
+    许可证：Apache License 2.0
+    源码：https://github.com/lionsoul2014/ip2region
+    全文：licenses\Apache-2.0.txt，另有一份放在 bin\ip2region\LICENSE
+
+5. pystray 0.19.5 —— 系统托盘图标
+---------------------------------------------------------------
+    形式：已打包进 zerolfs.exe（import pystray）
+    作者：Moses Palmér
+    许可证：GNU Lesser General Public License v3（LGPL-3.0）
+    源码：https://github.com/moses-palmer/pystray
+    全文：licenses\LGPL-3.0.txt（GPL-3.0 全文见 licenses\GPL-3.0.txt）
+
+6. Pillow 13.0.0 —— 把托盘图标转成位图
+---------------------------------------------------------------
+    形式：已打包进 zerolfs.exe（from PIL import ...）
+    作者：Secret Labs AB、Fredrik Lundh 及 Pillow 贡献者
+    许可证：MIT-CMU（HPND 变体，文件中另含若干第三方许可声明）
+    源码：https://github.com/python-pillow/Pillow
+    全文：licenses\Pillow-LICENSE.txt
+
+7. Python 3.14.8 运行时 —— 运行本程序所必需
+---------------------------------------------------------------
+    形式：_internal\ 里的 python314.dll 与标准库
+    作者：Python Software Foundation
+    许可证：PSF License Agreement（PSF-2.0）
+    官网：https://www.python.org
+    全文：licenses\Python-PSF-2.0.txt
+
+8. PyInstaller 6.22.3 —— 打包工具（仅构建时使用）
+---------------------------------------------------------------
+    形式：产物里的启动器（bootloader）
+    作者：PyInstaller Development Team
+    许可证：GPL-2.0-or-later，附 bootloader 例外条款
+    源码：https://github.com/pyinstaller/pyinstaller
+    全文：licenses\PyInstaller-COPYING.txt
+    说明：bootloader 例外条款允许把打包产物按你自己的许可证分发，
+          因此「本程序自身」的代码不受 GPL 约束。
+
+9. CustomTkinter 6.0.0 —— 视频转码工具的界面控件
+---------------------------------------------------------------
+    形式：已打包进 视频转码工具.exe（import customtkinter）
+    作者：Tom Schimansky
+    许可证：MIT License，Copyright (c) 2023 Tom Schimansky
+    源码：https://github.com/TomSchimansky/CustomTkinter
+    全文：licenses\MIT-customtkinter.txt
+
+10. tkinterdnd2 0.7.0 —— 视频转码工具的文件拖放
+---------------------------------------------------------------
+    形式：已打包进 视频转码工具.exe（import tkinterdnd2）
+    作者：Philippe Gagné 及 tkinterdnd2 贡献者
+    许可证：MIT License，Copyright (c) 2020 Philippe Gagné
+    源码：https://github.com/Eliav2/tkinterdnd2
+    全文：licenses\MIT-tkinterdnd2.txt
+    说明：它内含的 Tcl 库 tkdnd 亦为 MIT 许可，随 exe 一起打包。
+
+11. FastAPI / Uvicorn / Starlette / Pydantic 等 Python Web 组件（v3.0 后端）
+---------------------------------------------------------------
+    形式：已打包进 resources\server\_internal\（FastAPI 0.168.3、Uvicorn 0.58.0、
+          Starlette 1.11.2、Pydantic 2.14.4 / pydantic-core、AnyIO、h11、Click、
+          python-multipart、annotated-types、typing_extensions、typing-inspection、
+          idna、annotated-doc、opentelemetry-api 等）
+    许可证：FastAPI / Pydantic / AnyIO / h11 / annotated-* / typing-* 为 MIT；
+            Uvicorn / Starlette / Click 为 BSD-3-Clause；python-multipart / opentelemetry-api 为 Apache-2.0
+    说明：各组件版权归各自作者；许可文本与版权声明汇总见
+          licenses\PythonWeb与前端组件许可.txt；项目地址见该文件各节。
+
+12. Vue 3（v3.0 前端框架）与 Vite / TypeScript（构建时）
+---------------------------------------------------------------
+    形式：Vue 3.5.48 运行时打进前端构建产物（随后端 _internal\zfs\web_dist\ 分发）；
+          Vite 8.4.4、TypeScript 5.9、@vitejs/plugin-vue、vue-tsc 仅构建时使用（不随包分发）
+    许可证：Vue 为 MIT；Vite 为 MIT；TypeScript 为 Apache-2.0；@vitejs/plugin-vue 为 MIT
+    源码：https://github.com/vuejs/core 、https://github.com/vitejs/vite 、
+          https://github.com/microsoft/TypeScript
+    说明：前端源码见随包 开发\web\；许可文本与版权声明汇总见
+          licenses\PythonWeb与前端组件许可.txt。
+
+
+自己用 vs 分发
+---------------------------------------------------------------
+  · 只在自己电脑上使用：以上义务都不触发，无需做任何事。
+
+  · 把整个文件夹拷给别人、发网盘、或放到自己的服务器供人下载：
+    这属于 GPL 意义上的「分发」，必须让接收方拿到：
+      - 本程序自身的对应源码（开发\ 目录，含后端 zerolfs.py / zerolfs_server.py / zfs\、前端源码 web\、
+        桌面壳 desktop\、转码工具与 ZerolSTUN 内核源码来源说明）
+      - 第 2 项 FFmpeg 该构建对应的源码（或有效的书面获取承诺）
+      - licenses\ 整个目录（各许可证全文，至少 GPL-3.0.txt，连同 zerolfs.LICENSE 与本文件）
+    Apache-2.0 / MIT / MIT-CMU / PSF 组件只需保留版权与许可声明，不要求提供源码。
+
+  · 只发 zerolfs.exe + resources\server\（不含 bin\、也不含 Electron 运行时 DLL）：不涉及 ZerolSTUN 内核与 FFmpeg，
+    但没有在线播放和转码能力；许可证义务照旧，licenses\ 目录与 Electron 的许可声明仍要一起给。
+
+
+本清单按各组件的实际版本与许可证文本整理，供分发时使用，不构成法律意见。
