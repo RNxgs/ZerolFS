@@ -153,6 +153,15 @@ DEFAULT_CONFIG = {
     "seek_step": 5,              # 一起看「前进 / 后退」按钮一次跳几秒（默认 5）
     # 背景图：控制台 / 分享页 / 一起看各自可选，存 data\bg\ 下的文件名；空 = 不用
     "background": {"main": "", "share": "", "party": ""},
+    # 内置的配色预设（用户可自己增删改名）；新配置默认带这两套
+    "theme_presets": [
+        {"name": "初始", "theme": {
+            "bg": "#0A0C10", "surface": "#12151D", "elev": "#1A1F2B",
+            "accent": "#A9D3FF", "text": "#F7FAFF", "muted": "#8E9AAD"}},
+        {"name": "少女粉", "theme": {
+            "bg": "#FBF4EF", "surface": "#FFFFFF", "elev": "#F6EAE3",
+            "accent": "#C2557A", "text": "#3D3238", "muted": "#7C6B70"}},
+    ],
 }
 
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0

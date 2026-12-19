@@ -101,7 +101,7 @@ def main():
 
     # 3) 源码（GPL 要求：随二进制提供对应源码；不含私人开发日志/内部说明）
     dev_out = stage / "开发"
-    for f in ("zerolfs.py", "zerolfs_server.py", "zerolfs.spec", "file_version.txt",
+    for f in ("README.md", "zerolfs.py", "zerolfs_server.py", "zerolfs.spec", "file_version.txt",
               "zerolfs.ico", "run.bat", "stop.bat", "build_dist.py"):
         if (DEV / f).exists():
             copy_file(DEV / f, dev_out / f)
