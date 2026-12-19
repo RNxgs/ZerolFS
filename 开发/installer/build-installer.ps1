@@ -37,7 +37,17 @@ $signCert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert -ErrorAction Sil
   Where-Object { $_.HasPrivateKey -and $_.Subject -eq 'CN=初柊, O=ZerolOwO' } |
   Sort-Object NotAfter -Descending | Select-Object -First 1
 if (-not $signCert) { throw '未找到代码签名证书（CN=初柊, O=ZerolOwO）' }
-$res = Set-AuthenticodeSignature -FilePath $outFile -Certificate $signCert -HashAlgorithm SHA256
+$signed = $false
+for ($try = 0; $try -lt 20; $try++) {
+  try {
+    $res = Set-AuthenticodeSignature -FilePath $outFile -Certificate $signCert -HashAlgorithm SHA256
+    $signed = $true
+    break
+  } catch {
+    Start-Sleep -Milliseconds 500
+  }
+}
+if (-not $signed) { throw '安装包签名失败（文件被占用？请关闭终端里占用该文件的进程后重试）' }
 $sig = Get-AuthenticodeSignature -FilePath $outFile
 Write-Host "signer: $($sig.SignerCertificate.Subject)"
 Write-Host "thumbprint: $($sig.SignerCertificate.Thumbprint)"
