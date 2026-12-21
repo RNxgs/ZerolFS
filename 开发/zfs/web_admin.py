@@ -21,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 import zerolfs as E
 from . import util as U
+from . import transcode_api
 
 ENGINE = None          # 由 zfs.server 在启动时注入 engine.App
 TOKEN = ""
@@ -48,6 +49,79 @@ def _token_ok(request: Request) -> bool:
 
 def _json(obj, code: int = 200) -> JSONResponse:
     return JSONResponse(obj, status_code=code, headers={"Cache-Control": "no-store"})
+
+
+_WIN_KNOWN_FOLDERS = (
+    ("桌面", "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}", "Desktop"),
+    ("文档", "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}", "Documents"),
+    ("下载", "{374DE290-123F-4565-9164-39C4925E467B}", "Downloads"),
+    ("视频", "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}", "Videos"),
+    ("图片", "{33E28130-4E1E-4676-835A-98395C3BC3BB}", "Pictures"),
+    ("音乐", "{4BD8D571-6D19-48D3-BE97-422220080E43}", "Music"),
+)
+
+
+def _win_known_folder_path(guid: str) -> str:
+    """Windows 已知文件夹的真实路径（处理了「桌面/文档/视频」被挪到别的盘的情况）。"""
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
+                        ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+        g = _GUID.from_buffer_copy(uuid.UUID(guid).bytes_le)
+        shell32 = ctypes.windll.shell32
+        ole32 = ctypes.windll.ole32
+        shell32.SHGetKnownFolderPath.argtypes = [
+            ctypes.POINTER(_GUID), wintypes.DWORD, wintypes.HANDLE,
+            ctypes.POINTER(ctypes.c_void_p)]
+        shell32.SHGetKnownFolderPath.restype = ctypes.c_long
+        ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+        ole32.CoTaskMemFree.restype = None
+        out = ctypes.c_void_p()
+        hr = shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(out))
+        if hr != 0 or not out.value:
+            return ""
+        try:
+            return ctypes.wstring_at(out.value)
+        finally:
+            ole32.CoTaskMemFree(out)
+    except Exception:
+        return ""
+
+
+def _quick_places():
+    """页内选择器的快捷位置：桌面 / 文档 / 下载 / 视频 / 图片 / 音乐。"""
+    out = []
+    seen = set()
+    try:
+        home = Path.home()
+    except Exception:
+        home = None
+    for name, guid, fallback in _WIN_KNOWN_FOLDERS:
+        p = _win_known_folder_path(guid) if os.name == "nt" else ""
+        if not p and home is not None:
+            try:
+                p = str(home / fallback)
+            except Exception:
+                p = ""
+        if not p:
+            continue
+        try:
+            rp = Path(p)
+            if not rp.is_dir():
+                continue
+            key = os.path.normcase(str(rp))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({"name": name, "path": str(rp)})
+        except OSError:
+            continue
+    return out
 
 
 async def _body(request: Request, limit: int = 1024 * 1024) -> dict:
@@ -135,6 +209,19 @@ def create_admin_app(engine=None, token: str = "") -> FastAPI:
                 status_code=503)
         return HTMLResponse(doc, headers={"Cache-Control": "no-store", "X-Zerolfs": "1"})
 
+    @app.get("/transcode")
+    def transcode_page():
+        """视频转码工具页面（应用内窗口 / 窗体入口由桌面壳打开，也可本机浏览器直开）。"""
+        boot = {"token": TOKEN, "version": U.APP_VERSION}
+        doc = U.inject_page("transcode", "视频转码工具", boot)
+        if not doc:
+            return HTMLResponse(
+                "<!DOCTYPE html><meta charset=\"utf-8\"><title>视频转码工具</title>"
+                "<body style=\"font-family:system-ui;padding:24px\"><h2>转码前端尚未构建</h2>"
+                "<p>缺少 web_dist/transcode.html，请先构建 开发\\web。</p></body>",
+                status_code=503)
+        return HTMLResponse(doc, headers={"Cache-Control": "no-store"})
+
     @app.get("/theme.css")
     def theme_css():
         eng = ENGINE
@@ -201,16 +288,31 @@ def create_admin_app(engine=None, token: str = "") -> FastAPI:
                         pass
             else:
                 roots.append({"name": "/", "path": "/"})
+            places = _quick_places()
+            raw = str(path or "").strip()
+            # 资源管理器「复制文件地址」会带一对引号，顺手去掉
+            if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+                raw = raw[1:-1].strip()
             cur = None
-            if path:
+            target_file = ""
+            miss = False
+            if raw:
                 try:
-                    p = Path(path).expanduser()
+                    p = Path(raw).expanduser()
                     if p.is_dir():
                         cur = p.resolve()
                     elif p.is_file():
-                        cur = p.parent.resolve()
+                        rp = p.resolve()
+                        cur = rp.parent
+                        target_file = str(rp)
+                    else:
+                        miss = True
                 except (OSError, ValueError):
-                    cur = None
+                    miss = True
+            if miss:
+                return {"ok": False, "msg": "找不到这个路径：" + raw, "path": "",
+                        "parent": "", "roots": roots, "places": places,
+                        "items": [], "file": ""}
             if cur is None:
                 try:
                     home = Path.home()
@@ -243,6 +345,15 @@ def create_admin_app(engine=None, token: str = "") -> FastAPI:
             except OSError as exc:
                 err = "无法读取这个文件夹：" + str(exc)
             items.sort(key=lambda x: (not x["is_dir"], E.natural_key(x["name"])))
+            picked = ""
+            if target_file:
+                want = os.path.normcase(target_file)
+                for it in items:
+                    if not it["is_dir"] and os.path.normcase(it["path"]) == want:
+                        picked = it["path"]
+                        break
+                if not picked:
+                    picked = target_file
             parent = ""
             try:
                 par = cur.parent
@@ -251,7 +362,7 @@ def create_admin_app(engine=None, token: str = "") -> FastAPI:
             except OSError:
                 pass
             return {"ok": not err, "msg": err, "path": str(cur), "parent": parent,
-                    "roots": roots, "items": items}
+                    "roots": roots, "places": places, "items": items, "file": picked}
         return _json(await run_in_threadpool(work))
 
     @app.get("/api/thumb")
@@ -383,6 +494,26 @@ def create_admin_app(engine=None, token: str = "") -> FastAPI:
             return _json({"ok": False, "msg": "配置没存上：%s" % exc}, 500)
         E.log(f"站长署名：{name or '（空）'}")
         return _json({"ok": True, "name": name})
+
+    @app.get("/api/notify-watch")
+    async def api_notify_watch_get():
+        return _json(ENGINE.watch_notify_config())
+
+    @app.post("/api/notify-watch")
+    async def api_notify_watch(request: Request):
+        d = await _body(request)
+        ok, msg = await run_in_threadpool(lambda: ENGINE.set_watch_notify(bool(d.get("on"))))
+        return _json({"ok": ok, "msg": msg,
+                      "on": bool(ENGINE.watch_notify.enabled),
+                      "configured": bool(ENGINE.watch_notify.configured)})
+
+    @app.post("/api/notify-watch/config")
+    async def api_notify_watch_config(request: Request):
+        d = await _body(request)
+        ok, msg = await run_in_threadpool(lambda: ENGINE.set_watch_notify_config(d))
+        return _json({"ok": ok, "msg": msg,
+                      "configured": bool(ENGINE.watch_notify.configured),
+                      "enabled": bool(ENGINE.watch_notify.enabled)})
 
     @app.post("/api/set-dualstack")
     async def api_set_dualstack(request: Request):
@@ -735,7 +866,12 @@ def create_admin_app(engine=None, token: str = "") -> FastAPI:
         E.log("收到停止指令（来源 %s:%s，UA=%s，Referer=%s）"
               % (ip, cport, request.headers.get("user-agent") or "-",
                  request.headers.get("referer") or "-"))
+        try:
+            transcode_api.abort_all()
+        except Exception:
+            pass
         threading.Timer(0.3, ENGINE.shutdown).start()
         return _json({"ok": True})
 
+    transcode_api.register(app)
     return app

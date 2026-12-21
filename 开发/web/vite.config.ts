@@ -19,6 +19,7 @@ export default defineConfig({
         share: resolve(__dirname, 'share.html'),
         play: resolve(__dirname, 'play.html'),
         watch: resolve(__dirname, 'watch.html'),
+        transcode: resolve(__dirname, 'transcode.html'),
       },
     },
   },

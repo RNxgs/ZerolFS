@@ -52,6 +52,8 @@ try:
 except Exception:
     psutil = None
 
+from zfs.watch_notify import WatchNotifier   # 一起看状态通知（默认关闭，配置齐全才发）
+
 # 绿色版（PyInstaller 打包）时，配置/日志/缓存/外置数据都在 exe 旁边；
 # 开发时直接跑脚本，仍然用脚本所在目录。
 if getattr(sys, "frozen", False):
@@ -78,7 +80,7 @@ else:
 #   data\     运行数据：tokens.json admin_token.txt logs\ mkv_cache\ uploads_log.json upload_quota.json *.pid runtime.json
 #   开发\     开发文件：zerolfs.py zerolfs.spec zerolfs.ico 等
 # 老布局（这些依赖直接躺在 exe 旁边）照样认：res_path() 会兜底，升级不用手动搬也能跑。
-APP_VERSION = "3.0.0"         # 发版时改这里，exe 版本资源见 开发\file_version.txt
+APP_VERSION = "3.1.0"         # 发版时改这里，exe 版本资源见 开发\file_version.txt
 
 # 访客发送：文字回复和文件同一次提交。文字回复按来源 IP 追加进各来源文件夹里的
 # 同一个文本记录（REPLY_LOG_NAME），不按每次发送新建文件。
@@ -137,6 +139,22 @@ DEFAULT_CONFIG = {
         "keep_alive": 15,
         "upnp": False,
         "extra_args": [],
+    },
+    # 一起看状态通知（可选、通用、默认关闭）：主动向配置的地址 POST 全量状态快照。
+    # 地址、密钥文件路径/环境变量、开关都在这里配；默认空 = 不发任何外部请求。
+    "notify_watch": {
+        "enabled": False,
+        "url": "",
+        "secret_file": "",
+        "secret_env": "",
+        "source": "watch",
+        "interval_sec": 10,
+        "timeout_sec": 5,
+        # 推送内容（状态 state 始终发送；其余可按需关掉）
+        "include": {
+            "title": True, "episode": True, "position": True,
+            "rate": True, "members": True, "join_url": True,
+        },
     },
     "upload_max_gb": 2,
     "upload_daily_gb": 5,        # 每个口令每天最多传多少 GB；0 = 不限
@@ -316,7 +334,6 @@ def find_ffmpeg():
     exe = shutil.which("ffmpeg")
     if exe:
         cands.append(Path(exe))
-    cands.append(Path(r"D:\.tools\ffmpeg\bin\ffmpeg.exe"))
     for c in cands:
         try:
             if c.is_file():
@@ -914,6 +931,50 @@ def normalize_config(cfg):
         extra = []
     node["extra_args"] = [str(x) for x in extra if isinstance(x, (str, int, float))]
     cfg["natter"] = node
+
+    # 一起看状态通知（可选、默认关闭）：地址/密钥/开关都来自本地配置，
+    # 默认全空 = 不发任何请求；密钥内容不在这里出现，只认文件路径或环境变量名。
+    nw = cfg.get("notify_watch")
+    if not isinstance(nw, dict):
+        if nw is not None:
+            warns.append("notify_watch 不是对象，按默认值处理")
+        nw = {}
+    nw = dict(nw)
+    nw["enabled"] = as_bool(nw.get("enabled"), False)
+    for _k in ("url", "secret_file", "secret_env"):
+        _v = nw.get(_k, "")
+        if not isinstance(_v, str):
+            warns.append(f"notify_watch.{_k} 不是字符串，按空处理")
+            _v = ""
+        nw[_k] = _v.strip()[:512]
+    _src = nw.get("source", "watch")
+    if not isinstance(_src, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,16}", _src.strip() or ""):
+        warns.append("notify_watch.source 不合法，回退 watch")
+        _src = "watch"
+    nw["source"] = _src.strip()
+    try:
+        _iv = float(nw.get("interval_sec") or 10)
+    except (TypeError, ValueError, OverflowError):
+        _iv = 10.0
+    if not (5 <= _iv <= 60):
+        warns.append("notify_watch.interval_sec 超出范围，回退 10")
+        _iv = 10.0
+    nw["interval_sec"] = int(_iv) if float(_iv).is_integer() else round(_iv, 2)
+    try:
+        _to = float(nw.get("timeout_sec") or 5)
+    except (TypeError, ValueError, OverflowError):
+        _to = 5.0
+    if not (1 <= _to <= 15):
+        warns.append("notify_watch.timeout_sec 超出范围，回退 5")
+        _to = 5.0
+    nw["timeout_sec"] = int(_to) if float(_to).is_integer() else round(_to, 2)
+    _inc = nw.get("include")
+    if not isinstance(_inc, dict):
+        _inc = {}
+    nw["include"] = {k: as_bool(_inc.get(k), True)
+                     for k in ("title", "episode", "position", "rate", "members", "join_url")}
+    cfg["notify_watch"] = nw
+
     # 配色：六个 #RRGGBB；写坏了就逐项回默认，不让一个错色号把整站样式带崩
     cfg["theme"] = normalize_theme(cfg.get("theme"))
     # 分享页 / 一起看可以单独配色；没有这个键就继承全局 theme
@@ -5213,6 +5274,39 @@ class WatchRoom:
             return self.title
         return self.playlist[0].stem if len(self.playlist) > 1 else self.playlist[0].name
 
+    def notify_snapshot(self):
+        """给状态通知用的轻量快照：只要协议字段，不含成员名单/IP/口令。"""
+        with self._lock:
+            now = time.time()
+            dur = float(self.duration or 0.0)
+            if dur != dur or dur < 0:       # NaN / 负数按未知处理
+                dur = 0.0
+            pos = self._expect_locked(now) if self.playing else self.t
+            try:
+                pos = float(pos)
+            except (TypeError, ValueError):
+                pos = 0.0
+            if pos != pos or pos < 0:
+                pos = 0.0
+            pos = min(pos, dur) if dur > 0 else 0.0
+            try:
+                rate = float(self.rate or 1.0)
+            except (TypeError, ValueError):
+                rate = 1.0
+            rate = min(4.0, max(0.25, rate))
+            return {
+                "playing": bool(self.playing),
+                "played_once": bool(self.played_once),
+                "title": self.label,
+                "ep": int(self.idx) + 1,
+                "eps": max(1, len(self.playlist)),
+                "position": pos,
+                "duration": dur,
+                "rate": rate,
+                "members": sum(1 for m in self.members.values()
+                               if now - m["last"] <= self.MEMBER_TTL),
+            }
+
     def set_episode(self, idx, sid, duration=0.0):
         """换集：换源、回到片头、清掉旧会话 id，并通知所有客户端。"""
         with self._lock:
@@ -5619,19 +5713,20 @@ class WatchRoom:
 
         掉线成员一直留在字典里会越攒越多（反复刷新 = 每次 join 一个新 cid）。
         真清掉了才抬 ver：不抬的话前端拿不到推送，人走了头像还挂在那儿
-        （用户看到的"关掉浏览器了还在房间里"）。"""
+        （用户看到的"关掉浏览器了还在房间里"）。返回清掉的人数。"""
         now = time.time()
         with self._lock:
             stale = [cid for cid, m in self.members.items()
                      if now - m["last"] > self.MEMBER_TTL]
             if not stale:
-                return
+                return 0
             for cid in stale:
                 m = self.members.pop(cid, None)
                 if m is not None and m["last"] > self.last_seen:
                     self.last_seen = m["last"]
             self.ver += 1
             self._cv.notify_all()
+            return len(stale)
 
     # ---- 控制
     def control(self, cid, is_host, op, t=None, rate=None):
@@ -5992,6 +6087,7 @@ class PublicHandler(BaseHTTPRequestHandler):
             host, name, sec = room.join(cid, True, str(d.get("h") or ""), ip,
                                         region, self.app.cfg.get("owner_name") or "",
                                         str(d.get("name") or ""), _vid, _prof)
+            self.app.kick_watch_notify()
             self._json_send({"ok": True, "cid": cid, "host": host, "sec": sec,
                              "name": name, "vid": _vid if vid_ok(_vid) else "",
                              "color": profile_color(_prof, _vid) if vid_ok(_vid) else "",
@@ -6037,6 +6133,8 @@ class PublicHandler(BaseHTTPRequestHandler):
             ok2, msg = room.control(
                 str(d.get("c") or ""), is_host, op,
                 d.get("t"), d.get("rate"))
+            if ok2 and op in ("play", "pause", "seek", "rate"):
+                self.app.kick_watch_notify()
             self._json_send({"ok": ok2, "msg": msg, "note": note, "ver": room.ver,
                              "state": self._room_state(room, code)})
             return
@@ -6061,6 +6159,7 @@ class PublicHandler(BaseHTTPRequestHandler):
                 self._json_send({"ok": False, "msg": "身份校验失败"}, 403)
                 return
             room.leave(_c)
+            self.app.kick_watch_notify()
             self._json_send({"ok": True})
             return
         if action == "nick":
@@ -7471,6 +7570,7 @@ class PublicHandler(BaseHTTPRequestHandler):
         room.join(cid, bool(hkey), hkey, ip, region,
                   self.app.cfg.get("owner_name") or "", name, vid, prof)
         log("成员 %s 断线后重新登记（%s）" % (cid[:6], clean_nick(name) or "房主"))
+        self.app.kick_watch_notify()
 
     def _room_poll(self, room, qs, code=""):
         cid = (qs.get("c") or [""])[0]
@@ -12708,6 +12808,10 @@ class App:
         self.hls = {}                     # sid -> HlsSession
         self.hls_lock = threading.RLock() # 可重入：start_hls 持锁时会调 stop_hls
         self.rooms = RoomStore()          # 一起看（同时最多一间）
+        # 一起看状态通知（可选、通用、默认关闭）：配置齐全才在启动后发心跳与事件
+        self.watch_notify = WatchNotifier(
+            self.cfg.get("notify_watch") or {},
+            self._watch_notify_payload, log_fn=log, base_dir=APP_DIR)
         self._probe_lock = threading.Lock()
         self._probe_cache = {}
         # 字幕抽取的共享缓存：抽一份给「同一个文件 + 同一个起点」的所有会话用。
@@ -13466,6 +13570,193 @@ class App:
         out.sort(key=lambda x: 0 if x.get("cached") else 1)
         return out
 
+    @staticmethod
+    def _public_url_ok(u):
+        """状态通知里的链接只能用公开 http/https 地址：不带凭证/片段，不用本机回环。"""
+        try:
+            sp = urlsplit(str(u or ""))
+        except ValueError:
+            return False
+        if sp.scheme not in ("http", "https") or not sp.hostname:
+            return False
+        if sp.username or sp.password or sp.fragment:
+            return False
+        h = sp.hostname.lower()
+        if h == "localhost":
+            return False
+        try:
+            import ipaddress
+            ip = ipaddress.ip_address(h)
+            if ip.is_loopback or ip.is_unspecified:
+                return False
+        except ValueError:
+            pass
+        return True
+
+    def _watch_notify_join_url(self, room):
+        """观众可加入的公开链接：不含房主凭证、不用本机回环；没有公开入口就返回空串。"""
+        try:
+            base = ""
+            for b in (self.token_bases() or []):
+                u = str(b.get("url") or "").strip()
+                if self._public_url_ok(u):
+                    base = u
+                    break
+            if not base:
+                return ""
+            if not base.endswith("/"):
+                base += "/"
+            url = "%swatch/%s?k=%s" % (base, quote(room.rid), quote(room.code))
+            if len(url) > 512 or not self._public_url_ok(url):
+                return ""
+            return url
+        except Exception:
+            return ""
+
+    def _watch_notify_payload(self):
+        """当前一起看状态快照；没有房间 = idle。字段严格按通用推送协议。"""
+        room = self.rooms.current()
+        if room is None:
+            return {"state": "idle"}
+        info = room.notify_snapshot()
+        # 刚开房 / 刚换集还没点播放时按协议算「放映中」；播过之后暂停才算 paused
+        state = "playing" if (info["playing"] or not info["played_once"]) else "paused"
+        pos = round(float(info["position"]), 3)
+        dur = round(float(info["duration"]), 3)
+        if dur > 0:
+            pos = min(pos, dur)
+        else:
+            pos = 0.0
+        node = self.cfg.get("notify_watch")
+        inc = node.get("include") if isinstance(node, dict) else None
+        if not isinstance(inc, dict):
+            inc = {}
+
+        def _on(k):
+            return as_bool(inc.get(k), True)
+
+        payload = {"state": state}
+        if _on("title"):
+            payload["title"] = str(info["title"] or "")[:60]
+        if _on("episode"):
+            payload["ep"] = int(info["ep"])
+            payload["eps"] = int(info["eps"])
+        if _on("position"):
+            payload["position"] = pos
+            payload["duration"] = dur
+        if _on("rate"):
+            payload["rate"] = round(float(info["rate"]), 3)
+        if _on("members"):
+            payload["members"] = int(info["members"])
+        if _on("join_url"):
+            join = self._watch_notify_join_url(room)
+            if join:
+                payload["join_url"] = join
+        return payload
+
+    def kick_watch_notify(self):
+        """房间状态变化后尽快推送（后台线程发送，不阻塞播放/房间逻辑）。"""
+        try:
+            self.watch_notify.kick()
+        except Exception:
+            pass
+
+    def watch_notify_config(self):
+        """控制台配置面板读取：只返回配置字段，不返回密钥内容。"""
+        node = self.cfg.get("notify_watch")
+        node = node if isinstance(node, dict) else {}
+        inc = node.get("include") if isinstance(node.get("include"), dict) else {}
+        return {
+            "ok": True,
+            "url": str(node.get("url") or ""),
+            "secret_file": str(node.get("secret_file") or ""),
+            "secret_env": str(node.get("secret_env") or ""),
+            "include": {k: as_bool(inc.get(k), True)
+                        for k in ("title", "episode", "position", "rate",
+                                  "members", "join_url")},
+            "enabled": bool(self.watch_notify.enabled),
+            "configured": bool(self.watch_notify.configured),
+        }
+
+    def set_watch_notify_config(self, data):
+        """控制台保存通知配置：地址/密钥来源/推送内容，写回 config.json 并立即生效。"""
+        data = data if isinstance(data, dict) else {}
+        def _clean(v):
+            s = str(v or "").strip()
+            # 资源管理器「复制文件地址」会带一对引号，顺手去掉
+            if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
+                s = s[1:-1].strip()
+            return s[:512]
+
+        url = _clean(data.get("url"))
+        secret_file = _clean(data.get("secret_file"))
+        secret_env = _clean(data.get("secret_env"))
+        if url:
+            try:
+                sp = urlsplit(url)
+            except ValueError:
+                return False, "推送地址格式不对，要以 http:// 或 https:// 开头"
+            if (sp.scheme not in ("http", "https") or not sp.netloc
+                    or any(ch in url for ch in "\r\n\t ")):
+                return False, "推送地址格式不对，要以 http:// 或 https:// 开头"
+        inc_in = data.get("include")
+        inc_in = inc_in if isinstance(inc_in, dict) else {}
+        include = {k: as_bool(inc_in.get(k), True)
+                   for k in ("title", "episode", "position", "rate",
+                             "members", "join_url")}
+        with self._cfg_lock:
+            node = self.cfg.get("notify_watch")
+            if not isinstance(node, dict):
+                node = {}
+                self.cfg["notify_watch"] = node
+            enabled = as_bool(node.get("enabled"), False)
+            if enabled and not (url and (secret_file or secret_env)):
+                return False, "状态通知已开启，请先关闭开关再清空推送地址或密钥来源"
+            old = {k: node.get(k) for k in
+                   ("url", "secret_file", "secret_env", "include")}
+            node["url"] = url
+            node["secret_file"] = secret_file
+            node["secret_env"] = secret_env
+            node["include"] = include
+            if not self.save_config():
+                for k, v in old.items():
+                    node[k] = v
+                return False, "配置保存失败（config.json 可能只读或被占用）"
+        try:
+            self.watch_notify.update_config(node)
+        except Exception:
+            pass
+        if enabled:
+            self.kick_watch_notify()
+        log("一起看状态通知配置已保存")
+        return True, ""
+
+    def set_watch_notify(self, on):
+        """控制台开关：切换一起看状态通知并写入 config.json（立即生效，不用重启）。"""
+        on = bool(on)
+        if on and not self.watch_notify.configured:
+            return False, ("请先点「配置」填写推送地址和密钥来源"
+                           "（密钥文件或环境变量），保存后再开启")
+        with self._cfg_lock:
+            node = self.cfg.get("notify_watch")
+            if not isinstance(node, dict):
+                node = {}
+                self.cfg["notify_watch"] = node
+            old = bool(node.get("enabled"))
+            node["enabled"] = on
+            if not self.save_config():
+                node["enabled"] = old
+                return False, "配置保存失败（config.json 可能只读或被占用）"
+        ok, msg = self.watch_notify.set_enabled(on)
+        if not ok:
+            with self._cfg_lock:
+                node = self.cfg.get("notify_watch")
+                if isinstance(node, dict):
+                    node["enabled"] = old
+                    self.save_config()
+            return False, msg
+        return True, ""
+
     def room_urls(self, room):
         """观众链接与房主链接。房主凭证放在 # 后面，浏览器不会把它发给服务器，
         也不会出现在任何日志里。"""
@@ -13573,6 +13864,7 @@ class App:
             room.set_sid(pre_sid, sess=self.get_hls(pre_sid))
         log("创建一起看房间 %s：%s%s" % (room.rid[:6], target.name,
                                         ("（共 %d 集）" % len(playlist)) if playlist else ""))
+        self.kick_watch_notify()
         return room, ""
 
     def room_create_from_cache(self, url, ttl_min=360, title=""):
@@ -13642,6 +13934,7 @@ class App:
             room.set_sid(sid, sess=self.get_hls(sid))
         log("用已转好的缓存开房间 %s：%s（%s）"
             % (room.rid[:6], src.name, d.name))
+        self.kick_watch_notify()
         return room, ""
 
     def room_set_episode(self, room, idx):
@@ -13673,6 +13966,7 @@ class App:
             # 换集只收走房间自己的口令；同一路转码可能还有别人在看
             self.stop_hls(old, keep_lease=True, only_code=room.code)
         log("一起看房间 %s 换到第 %d 集：%s" % (room.rid[:6], idx + 1, p.name))
+        self.kick_watch_notify()
         return True, ""
 
     def room_stop(self):
@@ -13686,6 +13980,7 @@ class App:
         # 口令一并作废：房间结束后，拿着旧链接的人也进不来
         self.tokens.revoke(room.code)
         log("一起看房间 %s 已结束" % room.rid[:6])
+        self.kick_watch_notify()
         return True, ""
 
     def room_rename(self, title):
@@ -13694,6 +13989,7 @@ class App:
         if room is None:
             return False, "当前没有房间"
         room.rename(title)
+        self.kick_watch_notify()
         return True, ""
 
     def room_snapshot(self):
@@ -14901,7 +15197,8 @@ class App:
                 # 房间空转太久就解散（人走了、页面关了，没人点「结束」）
                 room = self.rooms.current()
                 if room is not None:
-                    room.prune_members()
+                    if room.prune_members():
+                        self.kick_watch_notify()
                     if room.idle_seconds() > WatchRoom.IDLE_CLOSE:
                         self.rooms.close(room.rid)
                         if room.sid:
@@ -14911,6 +15208,7 @@ class App:
                         self.tokens.revoke(room.code)
                         log("一起看房间 %s 空转超过 %d 分钟，已自动解散"
                             % (room.rid[:6], WatchRoom.IDLE_CLOSE // 60))
+                        self.kick_watch_notify()
             except Exception:
                 pass
 
@@ -15571,6 +15869,10 @@ class App:
                              "today": sum(quota.values())},
             "extra": extra,
             "natter": nt,
+            "notify_watch": {
+                "enabled": bool(self.watch_notify.enabled),
+                "configured": bool(self.watch_notify.configured),
+            },
             "room": self.room_snapshot(),
             "theme": dict(self.theme),
             "theme_share": dict(self.theme_share),
@@ -15956,6 +16258,11 @@ class App:
                     self._tray.visible = False
                     self._tray.stop()
                     time.sleep(0.8)
+            except Exception:
+                pass
+            # 退出前尽量给状态通知服务发一次 offline（失败不影响退出）
+            try:
+                self.watch_notify.shutdown()
             except Exception:
                 pass
             try:

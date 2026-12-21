@@ -1,7 +1,7 @@
 'use strict';
-// 壳的页面桥：自绘标题栏（颜色只用页面自己的 CSS 变量）+ 一个开一起看窗口的入口。
+// 壳的页面桥：自绘标题栏（颜色只用页面自己的 CSS 变量）+ 开一起看/转码窗口的入口。
 // 沙箱预加载里只有 DOM 与 electron 的渲染进程 API，不向页面暴露 Node。
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // 壳注入的窄桥：普通浏览器打开同一页面时 window.zerolfsShell 不存在，页面自动回退旧行为。
 contextBridge.exposeInMainWorld('zerolfsShell', {
@@ -9,6 +9,13 @@ contextBridge.exposeInMainWorld('zerolfsShell', {
   openParty: (url) => ipcRenderer.invoke('party:open', String(url || '')),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', String(text || '')),
   previewFile: (path) => ipcRenderer.invoke('preview:open', String(path || '')),
+  openTranscode: () => ipcRenderer.invoke('transcode:open'),
+  transcodeTakeFiles: () => ipcRenderer.invoke('transcode:take-files'),
+  transcodeStatus: (running) => ipcRenderer.send('transcode:status', !!running),
+  transcodeForceClose: () => ipcRenderer.invoke('transcode:force-close'),
+  transcodeOnFiles: (cb) => { if (typeof cb === 'function') ipcRenderer.on('transcode:wake-files', () => cb()); },
+  transcodeOnAskClose: (cb) => { if (typeof cb === 'function') ipcRenderer.on('transcode:ask-close', () => cb()); },
+  getPathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch (_) { return ''; } },
 });
 
 const ICONS = {
@@ -82,6 +89,7 @@ function initTitlebar() {
   if (document.getElementById('zl-shell-bar') || !document.body) return;
   const path = location.pathname || '';
   const isWatch = path.indexOf('/watch/') === 0;
+  const isTranscode = path.indexOf('/transcode') === 0;
 
   const style = document.createElement('style');
   style.id = 'zl-shell-style';
@@ -105,10 +113,10 @@ function initTitlebar() {
   brand.textContent = 'ZerolFS';
   left.appendChild(mark);
   left.appendChild(brand);
-  if (isWatch) {
+  if (isWatch || isTranscode) {
     const sub = document.createElement('span');
     sub.className = 'zl-sub';
-    sub.textContent = '一起看';
+    sub.textContent = isWatch ? '一起看' : '视频转码';
     left.appendChild(sub);
   }
 

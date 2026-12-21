@@ -252,7 +252,12 @@ canvas#ac-chart{border-bottom:1px solid var(--border)}
 .zfs-pick-box{width:min(620px,100%);max-height:80vh;display:flex;flex-direction:column}
 .zfs-pick-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .zfs-pick-drives{display:none;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-.zfs-pick-path{font-size:12px;color:var(--muted);word-break:break-all;margin-bottom:8px;font-family:var(--mono)}
+.zfs-pick-places{display:none;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.zfs-pick-path{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.zfs-pick-in{flex:1 1 auto;min-width:0;font-size:12px;font-family:var(--mono);color:var(--text);
+  background:var(--elev);border:1px solid var(--border);border-radius:8px;padding:5px 9px;outline:none}
+.zfs-pick-in:focus{border-color:var(--link)}
+.zfs-pick-go{flex:0 0 auto}
 .zfs-pick-list{flex:1 1 auto;min-height:180px;max-height:320px;overflow:auto;
   border:1px solid var(--border);border-radius:8px;background:var(--elev)}
 .zfs-pick-row{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:13px;

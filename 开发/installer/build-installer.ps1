@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $devDir = Split-Path -Parent $here
 $root = Split-Path -Parent $devDir
-$ver = '3.0.0'
+$ver = '3.1.0'
 try {
   $m = Select-String -Path (Join-Path $devDir 'zerolfs.py') -Pattern '^APP_VERSION\s*=\s*"([^"]+)"' -Encoding UTF8 | Select-Object -First 1
   if ($m -and $m.Matches.Count) { $ver = $m.Matches[0].Groups[1].Value }
@@ -18,10 +18,10 @@ if (-not (Test-Path (Join-Path $stage 'ZerolFS.exe'))) {
   try { & py -3 build_dist.py --keep } finally { Pop-Location }
 }
 if (-not (Test-Path (Join-Path $stage 'ZerolFS.exe'))) { throw "缺少便携包目录：$stage" }
-$makensis = 'D:\.tools\w64devkit\bin\makensis.exe'
-if (-not (Test-Path $makensis)) {
+$makensis = $env:MAKENSIS
+if (-not $makensis -or -not (Test-Path -LiteralPath $makensis)) {
   $cmd = Get-Command makensis -ErrorAction SilentlyContinue
-  if ($cmd) { $makensis = $cmd.Source } else { throw '未找到 makensis.exe（NSIS）' }
+  if ($cmd) { $makensis = $cmd.Source } else { throw '未找到 makensis.exe（NSIS）：请加入 PATH 或用 MAKENSIS 环境变量指定' }
 }
 $outName = "ZerolFS-Setup-v$ver-win64.exe"
 $outFile = Join-Path $devDir "dist\$outName"

@@ -26,7 +26,7 @@ from pathlib import Path
 DEV = Path(__file__).resolve().parent          # 开发\
 BASE = DEV.parent                              # 程序根目录
 DIST = DEV / "dist"
-SEVENZIP = r"D:\7-Zip\7z.exe"
+SEVENZIP = os.environ.get("SEVENZIP") or shutil.which("7z") or shutil.which("7z.exe") or ""
 
 
 def read_version():
@@ -139,8 +139,8 @@ def main():
     zip_path = DIST / f"{name}.zip"
     if zip_path.exists():
         zip_path.unlink()
-    if not os.path.isfile(SEVENZIP):
-        raise SystemExit(f"找不到 7z：{SEVENZIP}")
+    if not SEVENZIP or not os.path.isfile(SEVENZIP):
+        raise SystemExit("找不到 7z：请把 7z 加入 PATH，或用环境变量 SEVENZIP 指定路径")
     subprocess.check_call([SEVENZIP, "a", "-tzip", "-mx=5", str(zip_path), str(stage)],
                           stdout=subprocess.DEVNULL)
     (DIST / f"{name}.zip.sha256").write_text(sha256(zip_path) + f"  {name}.zip\n", encoding="utf-8")

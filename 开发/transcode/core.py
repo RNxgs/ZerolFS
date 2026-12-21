@@ -125,7 +125,7 @@ def find_tool(name):
     for p in os.environ.get("PATH", "").split(os.pathsep):
         if p:
             candidates.append(Path(p) / exe)
-    for d in (r"D:\.tools\ffmpeg\bin", r"C:\ffmpeg\bin", r"C:\Program Files\ffmpeg\bin"):
+    for d in (r"C:\ffmpeg\bin", r"C:\Program Files\ffmpeg\bin"):
         candidates.append(Path(d) / exe)
     for c in candidates:
         if c.is_file():

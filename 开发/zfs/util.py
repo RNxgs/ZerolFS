@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, Response
 
 import zerolfs as E
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.1.0"
 
 
 def web_dist_dir() -> Path:

@@ -1,0 +1,25 @@
+1 ICON "transcode.ico"
+1 VERSIONINFO
+FILEVERSION 3,1,0,0
+PRODUCTVERSION 3,1,0,0
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "CompanyName", "ZerolOwO"
+   VALUE "FileDescription", "ZerolFS video transcoder launcher"
+   VALUE "FileVersion", "3.1.0"
+   VALUE "InternalName", "ZerolFS-Transcode"
+   VALUE "OriginalFilename", "ZerolFS-transcode-launcher.exe"
+   VALUE "ProductName", "ZerolFS Transcode Tool"
+   VALUE "ProductVersion", "3.1.0"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END

@@ -23,6 +23,8 @@ a = Analysis(
         'uvicorn.loops.auto',
         'uvicorn.loops.asyncio',
         'anyio._backends._asyncio',
+        'transcode.core',
+        'zfs.watch_notify',
     ],
     hookspath=[],
     hooksconfig={},

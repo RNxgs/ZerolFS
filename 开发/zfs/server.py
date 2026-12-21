@@ -434,6 +434,12 @@ def run(eng=None):
 
     threading.Thread(target=app._hls_janitor, daemon=True).start()
 
+    # 一起看状态通知（默认关闭；配置齐全时启动心跳线程）
+    try:
+        app.watch_notify.start()
+    except Exception as exc:
+        E.log("一起看状态通知启动失败：%s" % type(exc).__name__)
+
     E.log("=" * 50)
     E.log(f"{app.cfg.get('site_title') or '文件站'} 已启动")
     E.log(f"分享目录 {app.root}")

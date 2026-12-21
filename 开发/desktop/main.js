@@ -39,6 +39,23 @@ function readSettings() {
 }
 const settings = readSettings();
 
+// 视频转码工具复用同一个 ZerolFS 壳：`ZerolFS.exe --transcode [视频/文件夹...]`
+// 只打开转码窗口（关窗口即退出）；已有一个 ZerolFS 在运行时，第二次启动只把窗口/文件送进已有实例。
+function parseTranscodeArgs(argv) {
+  const list = Array.isArray(argv) ? argv : [];
+  const files = [];
+  let seen = false;
+  for (const raw of list) {
+    const a = String(raw || '');
+    if (a === '--transcode') { seen = true; continue; }
+    if (!seen) continue;
+    if (!a || a.startsWith('--')) continue;
+    files.push(a);
+  }
+  return { transcode: list.indexOf('--transcode') >= 0, files };
+}
+const LAUNCH = parseTranscodeArgs(process.argv);
+
 function readTheme() {
   let cfg = {};
   try { cfg = JSON.parse(fs.readFileSync(path.join(APP_ROOT, 'config.json'), 'utf8')); } catch (_) { cfg = {}; }
@@ -66,6 +83,11 @@ const state = {
   mainWin: null,
   partyWin: null,
   partyUrl: '',
+  transcodeWin: null,
+  transcodeRunning: false,
+  transcodeCloseForced: false,
+  transcodeOnly: !!LAUNCH.transcode,
+  transcodeQueue: [],
   tray: null,
   loadedMainOnce: false,
 };
@@ -403,6 +425,7 @@ function createTray() {
   tray.setToolTip('ZerolFS v' + APP_VERSION + ' · 运行中');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '打开主界面', click: () => showMainWindow() },
+    { label: '视频转码工具', click: () => { openTranscodeWindow([]); } },
     { label: '打开分享目录', click: () => { shell.openPath(settings.shareDir).catch(() => {}); } },
     { type: 'separator' },
     { label: '退出（停止服务）', click: () => hardQuit() },
@@ -475,6 +498,76 @@ function openPartyWindow(raw) {
   return { ok: true };
 }
 
+function openTranscodeWindow(files) {
+  if (!state.backendReady) return { ok: false, msg: '服务还没就绪，请稍等再试' };
+  const add = Array.isArray(files) ? files.map(String).filter(Boolean) : [];
+  if (add.length) {
+    state.transcodeQueue.push(...add);
+  }
+  let win = state.transcodeWin;
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    if (add.length) {
+      try { win.webContents.send('transcode:wake-files'); } catch (_) {}
+    }
+    return { ok: true };
+  }
+  win = new BrowserWindow({
+    width: 1260, height: 900, minWidth: 1020, minHeight: 680,
+    show: false, frame: false, backgroundColor: '#070b13',
+    title: '视频转码工具', icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+    },
+  });
+  state.transcodeWin = win;
+  state.transcodeRunning = false;
+  state.transcodeCloseForced = false;
+  wireWindow(win, 'transcode');
+  let tried = 0;
+  const pageUrl = state.adminBase + 'transcode';
+  function loadPage() {
+    tried += 1;
+    win.loadURL(pageUrl).catch((e) => shellLog('转码窗口加载失败：' + (e && e.message)));
+  }
+  win.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
+    if (!isMainFrame) return;
+    shellLog('转码窗口 did-fail-load code=' + code + ' ' + desc + ' try=' + tried);
+    if (tried < 8) setTimeout(loadPage, 800);
+  });
+  win.once('ready-to-show', () => { try { win.show(); } catch (_) {} });
+  win.webContents.on('did-finish-load', () => {
+    shellLog('转码窗口已加载');
+    try { win.show(); } catch (_) {}
+  });
+  win.on('maximize', () => notifyMax(win));
+  win.on('unmaximize', () => notifyMax(win));
+  win.on('close', (event) => {
+    if (state.quitting) return;
+    if (state.transcodeRunning && !state.transcodeCloseForced) {
+      event.preventDefault();
+      try { win.webContents.send('transcode:ask-close'); } catch (_) {}
+    }
+  });
+  win.on('closed', () => {
+    if (state.transcodeWin === win) state.transcodeWin = null;
+    state.transcodeRunning = false;
+    state.transcodeCloseForced = false;
+    shellLog('转码窗口已关闭');
+    // 用 视频转码工具.exe / --transcode 单独拉起的窗口：关掉就把后台服务一起收掉；
+    // 从控制台/托盘打开的（ZerolFS 本来就在运行）则只关窗口，服务继续。
+    if (state.transcodeOnly && !state.mainWin && !state.quitting) {
+      hardQuit();
+    }
+  });
+  loadPage();
+  shellLog('已打开视频转码窗口');
+  return { ok: true };
+}
+
 function setupPermissions() {
   const ses = session.defaultSession;
   const trusted = (wc) => {
@@ -522,8 +615,45 @@ ipcMain.on('win:bg', (event, color) => {
 
 ipcMain.handle('clipboard:write', (event, text) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win || !state.mainWin || win !== state.mainWin || typeof text !== 'string') return false;
+  const trusted = win && ((state.mainWin && win === state.mainWin) ||
+    (state.transcodeWin && !state.transcodeWin.isDestroyed() && win === state.transcodeWin));
+  if (!trusted || typeof text !== 'string') return false;
   try { clipboard.writeText(text); return true; } catch (_) { return false; }
+});
+
+ipcMain.handle('transcode:open', async (event) => {
+  if (!state.mainWin || event.sender !== state.mainWin.webContents) {
+    return { ok: false, msg: '只能从控制台打开转码窗口' };
+  }
+  try { return openTranscodeWindow([]); } catch (err) {
+    shellLog('打开转码窗口异常：' + (err && err.message));
+    return { ok: false, msg: '打开转码窗口失败：' + (err && err.message) };
+  }
+});
+
+ipcMain.handle('transcode:take-files', (event) => {
+  if (!state.transcodeWin || event.sender !== state.transcodeWin.webContents) return [];
+  const files = state.transcodeQueue.slice();
+  state.transcodeQueue = [];
+  return files;
+});
+
+ipcMain.on('transcode:status', (event, running) => {
+  if (!state.transcodeWin || event.sender !== state.transcodeWin.webContents) return;
+  const next = !!running;
+  if (state.transcodeRunning !== next) shellLog('转码窗口状态：' + (next ? '转码中' : '空闲'));
+  state.transcodeRunning = next;
+});
+
+ipcMain.handle('transcode:force-close', (event) => {
+  if (!state.transcodeWin || event.sender !== state.transcodeWin.webContents) {
+    return { ok: false };
+  }
+  const win = state.transcodeWin;
+  state.transcodeCloseForced = true;
+  state.transcodeRunning = false;
+  try { win.close(); } catch (_) {}
+  return { ok: true };
 });
 
 ipcMain.handle('preview:open', async (event, rawPath) => {
@@ -550,9 +680,12 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    shellLog('收到第二次启动：唤起已有窗口');
-    if (app.isReady()) showMainWindow();
+  app.on('second-instance', (_event, argv) => {
+    const tr = parseTranscodeArgs(argv);
+    shellLog('收到第二次启动：' + (tr.transcode ? '打开转码窗口' : '唤起已有窗口') + '，文件数=' + tr.files.length);
+    if (!app.isReady()) return;
+    if (tr.transcode) openTranscodeWindow(tr.files);
+    else showMainWindow();
   });
 
   app.on('before-quit', (event) => {
@@ -588,7 +721,8 @@ if (!gotLock) {
       return;
     }
     createTray();
-    createMainWindow();
+    if (LAUNCH.transcode) openTranscodeWindow(LAUNCH.files);
+    else createMainWindow();
   }).catch((err) => {
     shellLog('壳启动异常：' + (err && err.stack || err));
     showErrorWindow('ZerolFS 启动失败', '启动失败：' + ((err && err.message) || err), '')

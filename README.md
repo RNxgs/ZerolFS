@@ -5,16 +5,25 @@
 把电脑上一个文件夹变成网页：朋友用浏览器打开就能下载、在线看视频、看图；
 还能开一间「一起看」，几个人同步看同一部片、开着语音边看边聊。
 
-> **当前版本**：v3.0.0 · [GitHub Releases](https://github.com/RNxgs/ZerolFS/releases) 提供安装包 `ZerolFS-Setup-v3.0.0-win64.exe`（Windows 10 / 11 64 位，安装包由证书 `CN=初柊, O=ZerolOwO` 签名）与便携压缩包；源码与问题反馈见 [RNxgs/ZerolFS](https://github.com/RNxgs/ZerolFS)（[Issues](https://github.com/RNxgs/ZerolFS/issues)）。
+> **当前版本**：v3.1.0 · [GitHub Releases](https://github.com/RNxgs/ZerolFS/releases) 提供安装包 `ZerolFS-Setup-v3.1.0-win64.exe`（Windows 10 / 11 64 位，安装包由证书 `CN=初柊, O=ZerolOwO` 签名）与便携压缩包；源码与问题反馈见 [RNxgs/ZerolFS](https://github.com/RNxgs/ZerolFS)（[Issues](https://github.com/RNxgs/ZerolFS/issues)）。
 > 3.0 是技术栈大版本：后端 HTTP 层换成 **FastAPI + Uvicorn**（业务核心沿用 `zerolfs.py`）；页面换成 **Vue 3 + Vite + TypeScript** 构建的多页应用（控制台、分享、播放、一起看）；桌面壳升级到 **Electron 45.8.2**（支持 Windows 10/11 的最新稳定线）；安全方面收紧为严格 CSP（`script-src 'self'`，无内联脚本/内联事件）、控制台口令只走 `X-Token` 请求头并常量时间校验（去掉 URL 里的 `?t=`）、HTTPS 自动 HSTS、对明显异常失败做宽厚限流。`config.json`、`share\`、`data\`、`precache\`、`bin\` 的目录格式与所有分享/下载/播放/一起看/上传链接契约保持不变，可原地升级。
 
 ![分享页](docs/img/share.jpg)
+
+## v3.1.0 更新内容（自 v3.0.0 以来）
+
+- **视频转码工具重做**：改用 ZerolFS 同一套 Electron 桌面壳与后端，界面参考 ZerolMP 的黑白蓝风格；根目录 `视频转码工具.exe` 改为约 40KB 的轻量启动器（转发 `ZerolFS.exe --transcode`），控制台顶部和托盘菜单也能打开。原有「谁都能播 / 自定义 / 显卡加速 / 暂停续转 / 拖拽 / 说明侧栏」等功能保留，原 Python CustomTkinter 界面移除；转码工具图标与主程序统一。
+- **页内文件选择器更好用**：控制台「添加文件夹 / 添加文件」与转码页的选择器新增「桌面 / 文档 / 下载 / 视频 / 图片 / 音乐」快捷位置（通过 Windows 已知文件夹定位，目录被挪到别的盘也能找到），路径栏可直接粘贴路径（带引号的「复制文件地址」也能识别）回车前往；文件模式粘贴完整文件路径会自动定位并勾选。
+- **弹窗按钮顺序统一**：所有确认框、提示框、输入框、权限/配色弹窗、文件选择器与转码弹窗统一为「确定/保存在左、取消在最右」。
+- **新增「一起看状态通知」（可选、默认关闭）**：控制台「一起看」卡片底部新增「状态通知」开关与「配置 ▾」面板，可填写推送地址、密钥文件路径或环境变量名，并勾选要推送的字段（片名 / 集数 / 进度 / 倍速 / 人数 / 加入链接）。开房 / 播放 / 暂停 / 继续 / 拖动 / 换集 / 改片名 / 人数变化会主动 POST 全量状态快照（HMAC-SHA256 签名），每 10 秒心跳；关房发 `idle`、退出尽量发 `offline`；失败自动退避重试，不阻塞播放和房间逻辑。程序不内置任何域名、路径或密钥，未配置时不发任何外部请求；密钥只在发送时读入内存，不写日志、不进界面、不进分发包。
+- **修复一起看 / 播放页宽屏画面尺寸异常**：修复打包后共享样式覆盖页面 `.wrap` 导致 2560 宽屏下内容缩成 920px 的问题。
+- **其他修复**：控制台「自启」勾选不再报错；状态通知配置保存后立即热更新并清掉失败退避；粘贴带引号的地址/密钥路径自动去引号。
 
 ---
 
 ## 三步上手
 
-1. 运行安装包 `ZerolFS-Setup-v3.0.0-win64.exe` 按提示安装（默认装到 `%LOCALAPPDATA%\Programs\ZerolFS`，无需管理员权限，会创建开始菜单和桌面快捷方式），装完启动 `ZerolFS.exe`；也可以下载便携压缩包，解压到任意目录（**别放在 Program Files 这类要管理员权限的地方**）后双击 `ZerolFS.exe`。
+1. 运行安装包 `ZerolFS-Setup-v3.1.0-win64.exe` 按提示安装（默认装到 `%LOCALAPPDATA%\Programs\ZerolFS`，无需管理员权限，会创建开始菜单和桌面快捷方式），装完启动 `ZerolFS.exe`；也可以下载便携压缩包，解压到任意目录（**别放在 Program Files 这类要管理员权限的地方**）后双击 `ZerolFS.exe`。
    几秒后弹出 **ZerolFS 自己的控制台窗口**（不再借浏览器），任务栏和通知区出现 ZerolFS 图标。
 2. 把要分享的文件丢进 `share\` 文件夹。
 3. 控制台「分享链接」→ 选有效期和权限 → 生成 → 复制链接发给对方。
@@ -85,9 +94,11 @@
 视频**只换容器不重编码**，画质和源文件一致；只有音频是 DTS / AC3 / EAC3 这类浏览器解不了的编码时，
 才转成 AAC（5.1 片源转出来仍是 5.1）。
 
+另有一个**可选、默认关闭**的「一起看状态通知」：控制台「一起看」卡片底部「配置 ▾」里填推送地址、密钥文件路径或环境变量名，并勾选要推送的内容（片名 / 集数 / 进度 / 倍速 / 人数 / 加入链接），保存后勾选「状态通知」即可；开房 / 暂停 / 换集 / 人数变化会主动 POST 状态快照，并每 10 秒心跳。不配置不会发出任何外部请求，程序里不内置任何网址或密钥。详见 [使用说明.md](使用说明.md)。
+
 ## 视频转码工具
 
-同目录的 **`视频转码工具.exe`** 负责「转成谁都能播」或「压小一点」，图形界面，不用记 ffmpeg 命令。
+同目录的 **`视频转码工具.exe`** 负责「转成谁都能播」或「压小一点」，图形界面，不用记 ffmpeg 命令。它和 ZerolFS 共用同一个 Electron 桌面壳（只是打开转码窗口），也可以从控制台顶部「视频转码」或托盘菜单进入。
 
 - **谁都能播**：H.264 + AAC 的 mp4，分辨率不动。源本来就兼容时只换封装、画面零损失。
 - **自定义**：容器、编码（H.264 / HEVC / AV1）、画质、速度、分辨率、HDR、音轨、字幕都能选。
@@ -121,7 +132,7 @@ Windows 10 / 11（64 位）。桌面壳、后端和运行时都随包附带，�
 
 ## 源码与构建
 
-- 源码仓库：<https://github.com/RNxgs/ZerolFS>（标签 `v3.0.0` 与本版本对应）；问题反馈和功能建议请开 [Issue](https://github.com/RNxgs/ZerolFS/issues)。
+- 源码仓库：<https://github.com/RNxgs/ZerolFS>（标签 `v3.1.0` 与本版本对应）；问题反馈和功能建议请开 [Issue](https://github.com/RNxgs/ZerolFS/issues)。
 - 仓库只放源码、许可证与截图；Electron 运行时、`ffmpeg / ffprobe`、ZerolSTUN 内核等大文件从 Releases 获取，或按 `开发\` 里的脚本自行准备。
 - 构建：后端用 `开发\zerolfs.spec` 跑 PyInstaller 后放到 `resources\server\`；前端在 `开发\web\` 执行 `npm install && npm run build`；桌面壳在 `开发\desktop\` 执行 `npm install && node pack.js`；便携包 `py -3 开发\build_dist.py --keep`；安装包 `powershell -File 开发\installer\build-installer.ps1`。
 
@@ -129,7 +140,7 @@ Windows 10 / 11（64 位）。桌面壳、后端和运行时都随包附带，�
 
 本程序是自由软件，按 **GNU 通用公共许可证第 3 版或更高版本（GPL-3.0-or-later）** 分发，不提供任何担保；全文见根目录 `LICENSE` 与 `licenses\zerolfs.LICENSE`。
 
-- 源码随包提供：后端入口 `开发\zerolfs_server.py`、FastAPI 层 `开发\zfs\` 与业务核心 `开发\zerolfs.py`，前端源码 `开发\web\`（Vue 3 + Vite + TypeScript），桌面壳 `开发\desktop\`，转码工具源码在 `开发\transcode\`；
+- 源码随包提供：后端入口 `开发\zerolfs_server.py`、FastAPI 层 `开发\zfs\` 与业务核心 `开发\zerolfs.py`，前端源码 `开发\web\`（Vue 3 + Vite + TypeScript，含 `src\transcode\` 转码界面），桌面壳 `开发\desktop\`（含转码窗口），转码内核与轻量启动器源码在 `开发\transcode\`；
 - 第三方组件（Electron / Chromium、FFmpeg、hls.js、ip2region、pystray、Pillow、Python、PyInstaller、FastAPI / Uvicorn / Starlette / Pydantic、Vue 3 / Vite / TypeScript）
   的许可证与义务说明见 `licenses\第三方组件与许可.txt` 与 `licenses\PythonWeb与前端组件许可.txt`；
 - 整包转发给别人时，**请保留 `licenses\` 与 `开发\`**，这是 GPL 要求的对应源码与许可证全文；源码同时在 <https://github.com/RNxgs/ZerolFS> 公开。

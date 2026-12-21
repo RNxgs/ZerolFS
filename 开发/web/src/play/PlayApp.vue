@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style>
-.wrap{max-width:99vw;padding:10px 14px 28px}
+body .wrap{max-width:99vw;padding:10px 14px 28px}
 .wv{width:100%;height:auto;aspect-ratio:16/9;max-height:calc(100vh - 56px);display:block;background:#000;object-fit:contain;margin:0 auto}
 #wmain{display:flex;gap:10px;align-items:flex-start}
 #wcol{order:1;flex:1 1 auto;min-width:0}

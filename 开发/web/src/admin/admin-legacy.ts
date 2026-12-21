@@ -49,6 +49,12 @@ function uiDialog(opts){
       if(_uiDlg === ctl) _uiDlg = null;
       resolve(val);
     }
+    const okb = document.createElement('button');
+    okb.type = 'button';
+    okb.className = 'btn' + (opts.danger ? ' warn' : '');
+    okb.textContent = opts.okText || '确定';
+    okb.addEventListener('click', function(){ finish(input ? input.value : true); });
+    acts.appendChild(okb);
     if(opts.cancel !== false){
       const c = document.createElement('button');
       c.type = 'button';
@@ -57,12 +63,6 @@ function uiDialog(opts){
       c.addEventListener('click', function(){ finish(input ? null : false); });
       acts.appendChild(c);
     }
-    const okb = document.createElement('button');
-    okb.type = 'button';
-    okb.className = 'btn' + (opts.danger ? ' warn' : '');
-    okb.textContent = opts.okText || '确定';
-    okb.addEventListener('click', function(){ finish(input ? input.value : true); });
-    acts.appendChild(okb);
     box.appendChild(acts);
     mask.appendChild(box);
     mask.addEventListener('mousedown', function(e){
@@ -754,6 +754,16 @@ function roomText(){
   if(!R || !R.urls) return '';
   return '你好，' + (ownerName ? '「' + ownerName + '」' : '') + '邀请你一起看《' + R.name + '》\n\n'
     + R.urls.watch + '\n\n复制以上链接到浏览器打开。';
+}
+function openTranscode(){
+  var bridge = window.zerolfsShell;
+  if(bridge && bridge.openTranscode){
+    bridge.openTranscode().then(function(res){
+      if(res && res.ok === false) uiAlert(res.msg || '打开转码窗口失败');
+    }).catch(function(e){ uiAlert('打开转码窗口失败：' + ((e && e.message) || e)); });
+    return;
+  }
+  window.open('/transcode', '_blank');
 }
 function openRoom(){
   if(!(roomData && roomData.urls)) return;
@@ -1915,7 +1925,7 @@ function openFsPicker(mode){
   if(_fsPickOpen) return;
   _fsPickOpen = true;
   mode = (mode === 'file') ? 'file' : 'folder';
-  let curPath = '', parentPath = '', rootsShown = false;
+  let curPath = '', parentPath = '', rootsShown = false, placesShown = false;
   const selected = new Set();
   const mask = document.createElement('div');
   mask.className = 'zfs-dlg-mask';
@@ -1926,17 +1936,21 @@ function openFsPicker(mode){
   box.innerHTML =
     '<div class="zfs-pick-head"><h3 style="margin:0">' + (mode === 'file' ? '添加文件' : '添加文件夹') + '</h3>' +
     '<button type="button" class="btn ghost zfs-pick-up" style="padding:4px 10px;font-size:12px">上一级</button></div>' +
+    '<div class="zfs-pick-path">' +
+    '<input type="text" class="zfs-pick-in" placeholder="粘贴或输入路径，回车前往" spellcheck="false" autocomplete="off">' +
+    '<button type="button" class="btn ghost zfs-pick-go" style="padding:4px 10px;font-size:12px">前往</button></div>' +
+    '<div class="zfs-pick-places"></div>' +
     '<div class="zfs-pick-drives"></div>' +
-    '<div class="zfs-pick-path"></div>' +
     '<div class="zfs-pick-list"></div>' +
     '<div class="zfs-pick-foot"><span class="zfs-pick-sel"></span>' +
     '<span class="row" style="gap:8px;flex:0 0 auto">' +
-    '<button type="button" class="btn ghost zfs-pick-cancel">取消</button>' +
-    '<button type="button" class="btn zfs-pick-ok"></button></span></div>';
-  const elHead = box.querySelector('.zfs-pick-head');
+    '<button type="button" class="btn zfs-pick-ok"></button>' +
+    '<button type="button" class="btn ghost zfs-pick-cancel">取消</button></span></div>';
   const elUp = box.querySelector('.zfs-pick-up');
+  const elInput = box.querySelector('.zfs-pick-in');
+  const elGo = box.querySelector('.zfs-pick-go');
+  const elPlaces = box.querySelector('.zfs-pick-places');
   const elDrives = box.querySelector('.zfs-pick-drives');
-  const elPath = box.querySelector('.zfs-pick-path');
   const elList = box.querySelector('.zfs-pick-list');
   const elSel = box.querySelector('.zfs-pick-sel');
   const elOk = box.querySelector('.zfs-pick-ok');
@@ -1952,7 +1966,7 @@ function openFsPicker(mode){
     if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closePicker(); }
   }
   function renderMeta(){
-    elPath.textContent = curPath || '';
+    elInput.value = curPath || '';
     elUp.disabled = !parentPath;
     elUp.style.opacity = parentPath ? '' : '.45';
     if(mode === 'file'){
@@ -2002,6 +2016,11 @@ function openFsPicker(mode){
         renderMeta();
         return;
       }
+      if(mode === 'folder' && j.file){
+        paintRows({ok: false, msg: '这是一个文件，不是文件夹：' + j.file});
+        renderMeta();
+        return;
+      }
       curPath = j.path || '';
       parentPath = j.parent || '';
       if(!rootsShown && j.roots && j.roots.length){
@@ -2011,14 +2030,38 @@ function openFsPicker(mode){
         }).join('');
         elDrives.style.display = 'flex';
       }
+      if(!placesShown && j.places && j.places.length){
+        placesShown = true;
+        elPlaces.innerHTML = j.places.map(function(d){
+          return '<button type="button" class="btn ghost zfs-pick-place" data-p="' + esc(d.path) + '" style="padding:3px 9px;font-size:12px">' + esc(d.name) + '</button>';
+        }).join('');
+        elPlaces.style.display = 'flex';
+      }
+      selected.clear();
+      if(mode === 'file' && j.file && (j.items || []).some(function(it){ return !it.is_dir && it.path === j.file; })){
+        selected.add(j.file);
+      }
       paintRows(j);
       renderMeta();
-      selected.clear();
-      if(mode === 'file') elSel.textContent = '勾选要添加的文件';
     }catch(e){
       elList.innerHTML = '<div class="zfs-pick-empty">读取失败：' + esc(e && e.message ? e.message : e) + '</div>';
+      renderMeta();
     }
   }
+  function goPath(){
+    const v = String(elInput.value || '').trim();
+    if(!v) return;
+    loadPath(v);
+  }
+  elGo.addEventListener('click', goPath);
+  elInput.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); goPath(); }
+  });
+  elPlaces.addEventListener('click', function(e){
+    const t = e.target;
+    const b = t && t.closest ? t.closest('.zfs-pick-place') : null;
+    if(b) loadPath(b.getAttribute('data-p') || '');
+  });
   elList.addEventListener('click', function(e){
     const t = e.target;
     if(!t || !t.closest) return;
@@ -2065,6 +2108,7 @@ function openFsPicker(mode){
   document.addEventListener('keydown', onKey, true);
   mask.appendChild(box);
   document.body.appendChild(mask);
+  try{ elInput.focus(); }catch(e){}
   loadPath('');
 }
 
@@ -2110,9 +2154,100 @@ async function setAuto(on){
       body: JSON.stringify({on:on})});
     const j = await r.json();
     if(!j.ok) uiAlert(j.msg || '设置失败');
-    else hint('自启已' + (on?'开启':'关闭') + '，下次启动生效');
     tick();
   }catch(e){ uiAlert('请求失败：' + e); }
+}
+let notifyDirtyAt = 0;
+async function toggleNotifyCfg(force){
+  const box = document.getElementById('wn-cfg');
+  const btn = document.getElementById('wn-cfg-btn');
+  if(!box) return;
+  const show = (typeof force === 'boolean') ? force : (box.style.display === 'none');
+  if(!show){
+    box.style.display = 'none';
+    if(btn) btn.textContent = '配置 ▾';
+    return;
+  }
+  box.style.display = '';
+  if(btn) btn.textContent = '收起 ▴';
+  try{
+    const r = await fetch('/api/notify-watch', {headers: H});
+    const j = await r.json().catch(function(){ return {}; });
+    if(!j || j.ok !== true){ uiAlert((j && j.msg) || '读取配置失败'); return; }
+    const setV = function(id, v){
+      const el = document.getElementById(id);
+      if(el) el.value = v == null ? '' : String(v);
+    };
+    setV('wn-url', j.url);
+    setV('wn-secret-file', j.secret_file);
+    setV('wn-secret-env', j.secret_env);
+    const inc = j.include || {};
+    const setC = function(id, k){
+      const el = document.getElementById(id);
+      if(el) el.checked = inc[k] !== false;
+    };
+    setC('wn-inc-title', 'title');
+    setC('wn-inc-episode', 'episode');
+    setC('wn-inc-position', 'position');
+    setC('wn-inc-rate', 'rate');
+    setC('wn-inc-members', 'members');
+    setC('wn-inc-join', 'join_url');
+  }catch(e){ uiAlert('请求失败：' + e); }
+}
+async function saveNotifyCfg(){
+  const val = function(id){
+    const el = document.getElementById(id);
+    return el ? String(el.value || '').trim() : '';
+  };
+  const chk = function(id){
+    const el = document.getElementById(id);
+    return !!(el && el.checked);
+  };
+  const body = {
+    url: val('wn-url'),
+    secret_file: val('wn-secret-file'),
+    secret_env: val('wn-secret-env'),
+    include: {
+      title: chk('wn-inc-title'),
+      episode: chk('wn-inc-episode'),
+      position: chk('wn-inc-position'),
+      rate: chk('wn-inc-rate'),
+      members: chk('wn-inc-members'),
+      join_url: chk('wn-inc-join')
+    }
+  };
+  try{
+    const r = await fetch('/api/notify-watch/config', {method:'POST',
+      headers:Object.assign({'Content-Type':'application/json'}, H),
+      body: JSON.stringify(body)});
+    const j = await r.json().catch(function(){ return {}; });
+    if(!j || j.ok !== true){ uiAlert((j && j.msg) || '保存失败'); return; }
+    toggleNotifyCfg(false);
+    tick();
+  }catch(e){ uiAlert('请求失败：' + e); }
+}
+async function setWatchNotify(on){
+  notifyDirtyAt = Date.now();    // 别让 tick 在服务端落盘前把勾选状态弹回去
+  try{
+    const r = await fetch('/api/notify-watch', {method:'POST',
+      headers:Object.assign({'Content-Type':'application/json'}, H),
+      body: JSON.stringify({on:on})});
+    const j = await r.json().catch(function(){ return {}; });
+    if(!j || j.ok !== true){
+      const box = document.getElementById('wn-enabled');
+      if(box) box.checked = !on;
+      uiAlert((j && j.msg) || '设置失败');
+      const cfg = document.getElementById('wn-cfg');
+      if((!j || j.configured === false) && cfg && cfg.style.display === 'none'){
+        toggleNotifyCfg(true);
+      }
+    }
+    tick();
+  }catch(e){
+    uiAlert('请求失败：' + e);
+    const box = document.getElementById('wn-enabled');
+    if(box) box.checked = !on;
+  }
 }
 async function openPath(p){
   try{
@@ -2243,6 +2378,9 @@ async function tick(){
     // 用户刚点完开关、后端还没落盘的那几轮不要弹回去
     if(upnpBox && Date.now() - upnpDirtyAt > 4000) upnpBox.checked = !!n.upnp;
     if(autoBox && Date.now() - autoDirtyAt > 4000) autoBox.checked = !!n.autostart;
+    const wn = s.notify_watch || {};
+    const wnBox = document.getElementById('wn-enabled');
+    if(wnBox && Date.now() - notifyDirtyAt > 4000) wnBox.checked = !!wn.enabled;
     document.getElementById('nt-dot').className = 'dot ' + (n.running ? 'on' : (n.error ? 'err' : ''));
     document.getElementById('nt-state').textContent =
       n.running ? 'ZerolSTUN 运行中' : (n.error ? 'ZerolSTUN 异常' : 'ZerolSTUN 未启动');
@@ -2340,6 +2478,11 @@ const EV_FNS = {
   e52: function(el, ev){ copyReplyText() },
   e53: function(el, ev){ openReplyFiles() },
   e54: function(el, ev){ closeReplyPopup() },
+  e55: function(el, ev){ openTranscode() },
+  e56: function(el, ev){ setWatchNotify(el.checked) },
+  e57: function(el, ev){ toggleNotifyCfg() },
+  e58: function(el, ev){ saveNotifyCfg() },
+  e59: function(el, ev){ toggleNotifyCfg(false) },
 };
 
   const _evTypes = ["change", "click", "input", "keydown"];

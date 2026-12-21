@@ -1,5 +1,5 @@
 ZerolFS（本机文件分享站）—— 第三方组件与许可清单
-最后更新：2026-12-19（本文件已随许可证全文一起收进 licenses\ 目录；v2.3 起公网映射内核改为自研 ZerolSTUN，不再分发 Natter；v3.0 后端 HTTP 层改为 FastAPI + Uvicorn，页面改为 Vue 3 + Vite + TypeScript 构建，桌面壳升级 Electron 45.8.2）
+最后更新：2026-12-21（本文件已随许可证全文一起收进 licenses\ 目录；v2.3 起公网映射内核改为自研 ZerolSTUN，不再分发 Natter；v3.0 后端 HTTP 层改为 FastAPI + Uvicorn，页面改为 Vue 3 + Vite + TypeScript 构建，桌面壳升级 Electron 45.8.2；2026-12-20 视频转码工具改用同一套 Electron 窗口/后端，不再打包 CustomTkinter 与 tkinterdnd2；v3.1 新增可选、默认关闭的一起看状态通知，不内置任何域名、本机路径或密钥）
 
 本程序自身（zerolfs 的源代码）
 ---------------------------------------------------------------
@@ -7,7 +7,10 @@ ZerolFS（本机文件分享站）—— 第三方组件与许可清单
     许可证：GNU General Public License v3 或更高版本（GPL-3.0-or-later）
     全文：同目录的 zerolfs.LICENSE（与 GPL-3.0.txt 内容相同）
     源码：随程序附带，在 开发\ 目录（后端入口 zerolfs_server.py、zfs\ 与业务核心 zerolfs.py；前端源码 web\；
-          桌面壳 desktop\；转码工具在 开发\transcode\）
+          桌面壳 desktop\；转码工具内核与轻量启动器在 开发\transcode\）
+    说明：视频转码工具.exe 是由 开发\transcode\launcher.c 编译的轻量启动器，只负责转发到
+          ZerolFS.exe --transcode；转码界面（开发\web\src\transcode\）与内核（开发\transcode\core.py）
+          都随本程序一同以 GPL-3.0-or-later 发布。
     范围：本许可证只覆盖 zerolfs 自身的源代码及其前端源码（开发\web\）。
           bin\ 目录下的第三方组件仍适用各自许可证，见下面的清单——
           不能把整个文件夹（含 ffmpeg.exe 等第三方组件）笼统说成「GPL 由我授权」。
@@ -24,7 +27,7 @@ ZerolFS（本机文件分享站）—— 第三方组件与许可清单
     许可证：Electron 本体为 MIT；Chromium 与其它内置组件许可见根目录 LICENSES.chromium.html
     全文：licenses\Electron-LICENSE.txt
     项目：https://github.com/electron/electron
-    说明：只用于把本机控制台和房主一起看画成桌面窗口；观众端不经过它。
+    说明：用于把本机控制台、房主一起看和视频转码工具画成桌面窗口；观众端不经过它。
 
 
 1. ZerolSTUN 1.0.2（自研公网映射内核）—— 打洞，让没有公网 IPv4 的宽带也能被外面访问
@@ -101,24 +104,7 @@ ZerolFS（本机文件分享站）—— 第三方组件与许可清单
     说明：bootloader 例外条款允许把打包产物按你自己的许可证分发，
           因此「本程序自身」的代码不受 GPL 约束。
 
-9. CustomTkinter 6.0.0 —— 视频转码工具的界面控件
----------------------------------------------------------------
-    形式：已打包进 视频转码工具.exe（import customtkinter）
-    作者：Tom Schimansky
-    许可证：MIT License，Copyright (c) 2023 Tom Schimansky
-    源码：https://github.com/TomSchimansky/CustomTkinter
-    全文：licenses\MIT-customtkinter.txt
-
-10. tkinterdnd2 0.7.0 —— 视频转码工具的文件拖放
----------------------------------------------------------------
-    形式：已打包进 视频转码工具.exe（import tkinterdnd2）
-    作者：Philippe Gagné 及 tkinterdnd2 贡献者
-    许可证：MIT License，Copyright (c) 2020 Philippe Gagné
-    源码：https://github.com/Eliav2/tkinterdnd2
-    全文：licenses\MIT-tkinterdnd2.txt
-    说明：它内含的 Tcl 库 tkdnd 亦为 MIT 许可，随 exe 一起打包。
-
-11. FastAPI / Uvicorn / Starlette / Pydantic 等 Python Web 组件（v3.0 后端）
+9. FastAPI / Uvicorn / Starlette / Pydantic 等 Python Web 组件（v3.0 后端）
 ---------------------------------------------------------------
     形式：已打包进 resources\server\_internal\（FastAPI 0.168.3、Uvicorn 0.58.0、
           Starlette 1.11.2、Pydantic 2.14.4 / pydantic-core、AnyIO、h11、Click、
@@ -129,7 +115,7 @@ ZerolFS（本机文件分享站）—— 第三方组件与许可清单
     说明：各组件版权归各自作者；许可文本与版权声明汇总见
           licenses\PythonWeb与前端组件许可.txt；项目地址见该文件各节。
 
-12. Vue 3（v3.0 前端框架）与 Vite / TypeScript（构建时）
+10. Vue 3（v3.0 前端框架）与 Vite / TypeScript（构建时）
 ---------------------------------------------------------------
     形式：Vue 3.5.48 运行时打进前端构建产物（随后端 _internal\zfs\web_dist\ 分发）；
           Vite 8.4.4、TypeScript 5.9、@vitejs/plugin-vue、vue-tsc 仅构建时使用（不随包分发）
@@ -147,7 +133,7 @@ ZerolFS（本机文件分享站）—— 第三方组件与许可清单
   · 把整个文件夹拷给别人、发网盘、或放到自己的服务器供人下载：
     这属于 GPL 意义上的「分发」，必须让接收方拿到：
       - 本程序自身的对应源码（开发\ 目录，含后端 zerolfs.py / zerolfs_server.py / zfs\、前端源码 web\、
-        桌面壳 desktop\、转码工具与 ZerolSTUN 内核源码来源说明）
+        桌面壳 desktop\、转码工具内核与启动器 transcode\ 与 ZerolSTUN 内核源码来源说明）
       - 第 2 项 FFmpeg 该构建对应的源码（或有效的书面获取承诺）
       - licenses\ 整个目录（各许可证全文，至少 GPL-3.0.txt，连同 zerolfs.LICENSE 与本文件）
     Apache-2.0 / MIT / MIT-CMU / PSF 组件只需保留版权与许可声明，不要求提供源码。

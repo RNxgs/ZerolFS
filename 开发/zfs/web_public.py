@@ -981,6 +981,7 @@ def create_public_app(engine=None) -> FastAPI:
         room.join(cid, bool(hkey), hkey, ip, region,
                   eng.cfg.get("owner_name") or "", name, vid, prof)
         E.log("成员 %s 断线后重新登记（%s）" % (cid[:6], E.clean_nick(name) or "房主"))
+        eng.kick_watch_notify()
 
     def _watch_guard(eng, rid, request, mode: str):
         """返回 (room, code, entry, err_response)。mode: page / poll / post。"""
@@ -1149,6 +1150,7 @@ def create_public_app(engine=None) -> FastAPI:
             host, name, sec = room.join(cid, True, str(d.get("h") or ""), ip, region,
                                         eng.cfg.get("owner_name") or "",
                                         str(d.get("name") or ""), _vid, _prof)
+            eng.kick_watch_notify()
             ua = request.headers.get("user-agent") or ""
             return js({"ok": True, "cid": cid, "host": host, "sec": sec,
                        "name": name, "vid": _vid if E.vid_ok(_vid) else "",
@@ -1181,6 +1183,8 @@ def create_public_app(engine=None) -> FastAPI:
                     return js({"ok": False, "msg": _note, "note": _note, "ver": room.ver,
                                "state": P._room_state(eng, room, code, ua)})
             ok2, msg = room.control(str(d.get("c") or ""), is_host, op, d.get("t"), d.get("rate"))
+            if ok2 and op in ("play", "pause", "seek", "rate"):
+                eng.kick_watch_notify()
             ua = request.headers.get("user-agent") or ""
             return js({"ok": ok2, "msg": msg, "note": note, "ver": room.ver,
                        "state": P._room_state(eng, room, code, ua)})
@@ -1201,6 +1205,7 @@ def create_public_app(engine=None) -> FastAPI:
             if not room.check_sec(_c, d.get("s")):
                 return js({"ok": False, "msg": "身份校验失败"}, 403)
             room.leave(_c)
+            eng.kick_watch_notify()
             return js({"ok": True})
         if action == "nick":
             _c = str(d.get("c") or "")

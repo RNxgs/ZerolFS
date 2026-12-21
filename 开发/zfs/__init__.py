@@ -7,4 +7,4 @@ _DEV_DIR = str(Path(__file__).resolve().parent.parent)
 if _DEV_DIR not in sys.path:
     sys.path.insert(0, _DEV_DIR)
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
